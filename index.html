@@ -3,10 +3,13 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="color-scheme" content="light dark">
 <title>Gia phả</title>
 <meta name="claude:search" content="Ứng dụng gia phả (family tree) chạy trên trình duyệt: vẽ cây dòng họ nhiều đời với vợ chồng, con cháu, số đời, năm sinh mất và ngày giỗ. Người dùng thêm, sửa, tìm người, đánh dấu ly hôn, thu gọn nhánh, xem dạng danh sách, bấm hai người ngay trên cây để xem cách xưng hô theo phong tục miền Bắc và sao lưu bằng file JSON. Dữ liệu lưu ngay trong trình duyệt của mỗi người xem.">
 <style>
-:root{color-scheme:light;--bg:#f6f3ee;--panel:#fff;--ink:#2b2520;--muted:#7a7066;--line:#d9d1c7;--accent:#8a3b12;--m:#2f5d8a;--f:#a33a5b}
+:root{color-scheme:light;--bg:#f6f3ee;--panel:#fff;--field:#fff;--ink:#2b2520;--muted:#7a7066;--line:#d9d1c7;--accent:#8a3b12;--on-accent:#fff;--m:#2f5d8a;--f:#a33a5b;--danger:#b00020;--head:#efe9e1;--hover:#faf6f1;--selrow:#f3e4d9}
+:root[data-theme=dark]{color-scheme:dark;--bg:#141210;--panel:#1d1a18;--field:#26221f;--ink:#f3ede6;--muted:#b5aa9e;--line:#3d352e;--accent:#e0895a;--on-accent:#1a1512;--m:#7fa8d6;--f:#e38aa8;--danger:#ff7a8a;--head:#2a2521;--hover:#24201d;--selrow:#3a2b22}
+@media (prefers-color-scheme:dark){:root:not([data-theme=light]){color-scheme:dark;--bg:#141210;--panel:#1d1a18;--field:#26221f;--ink:#f3ede6;--muted:#b5aa9e;--line:#3d352e;--accent:#e0895a;--on-accent:#1a1512;--m:#7fa8d6;--f:#e38aa8;--danger:#ff7a8a;--head:#2a2521;--hover:#24201d;--selrow:#3a2b22}}
 *{box-sizing:border-box}
 html,body{height:100%}
 body{margin:0;font:14px/1.45 system-ui,-apple-system,"Segoe UI",Roboto,sans-serif;color:var(--ink);background:var(--bg);display:flex;flex-direction:column}
@@ -14,32 +17,32 @@ header{display:flex;gap:6px;align-items:center;padding:8px 12px;background:var(-
 header h1{font-size:18px;margin:0 10px 0 0;color:var(--accent);letter-spacing:.5px}
 .sep{width:1px;height:24px;background:var(--line);margin:0 4px}
 button,select,input,textarea{font:inherit;color:inherit}
-button{border:1px solid var(--line);background:#fff;border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
+button{border:1px solid var(--line);background:var(--field);border-radius:6px;padding:5px 10px;cursor:pointer;white-space:nowrap}
 button:hover{border-color:var(--accent)}
-button.primary{background:var(--accent);color:#fff;border-color:var(--accent)}
-button.danger{color:#b00020}
-.tabs button.active{background:var(--ink);color:#fff;border-color:var(--ink)}
-select,input,textarea{border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:#fff;max-width:100%}
+button.primary{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
+button.danger{color:var(--danger)}
+.tabs button.active{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+select,input,textarea{border:1px solid var(--line);border-radius:6px;padding:5px 8px;background:var(--field);max-width:100%}
 main{flex:1;display:flex;min-height:0}
 #view{flex:1;position:relative;overflow:hidden;min-width:0}
 #tree{width:100%;height:100%;display:block;cursor:grab;touch-action:none;user-select:none}
 #empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px}
 #list{position:absolute;inset:0;overflow:auto;padding:12px;display:none;background:var(--bg)}
-#kinPop{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(640px,calc(100% - 20px));max-height:60%;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:12px 14px;z-index:5}
+#kinPop{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(640px,calc(100% - 20px));max-height:60%;overflow:auto;background:var(--panel);border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:12px 14px;z-index:5}
 #kinPop[hidden]{display:none}
 #kinPop .kh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
 #kinPop .kr{border-top:1px solid var(--line);padding:8px 0 6px}
 #kinPop .big{font-size:19px;font-weight:700;color:var(--accent)}
 #kinPop .greet{font-style:italic;font-size:15px}
 #kinPop .tip{color:var(--muted);font-size:12px;margin:6px 0 0}
-button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+button.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 .inl{display:inline-flex!important;align-items:center;gap:3px;margin:0 6px 0 2px!important;font-size:12px}.inl input{width:auto!important;display:inline!important;margin:0!important}
-#list table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
+#list table{border-collapse:collapse;width:100%;background:var(--panel);font-size:13px}
 #list th,#list td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
-#list th{position:sticky;top:0;background:#efe9e1}
+#list th{position:sticky;top:0;background:var(--head)}
 #list tr[data-id]{cursor:pointer}
-#list tr[data-id]:hover{background:#faf6f1}
-#list tr.sel{background:#f3e4d9}
+#list tr[data-id]:hover{background:var(--hover)}
+#list tr.sel{background:var(--selrow)}
 aside{width:330px;background:var(--panel);border-left:1px solid var(--line);overflow:auto;padding:14px}
 aside h2{margin:0;font-size:18px}
 aside h3{margin:16px 0 6px;font-size:13px;text-transform:uppercase;letter-spacing:.5px;color:var(--muted)}
@@ -53,11 +56,11 @@ aside label input,aside label select,aside label textarea{display:block;width:10
 .rel>span{color:var(--muted);font-size:12px;margin-right:4px}
 .chip{border-radius:14px;padding:2px 10px;font-size:13px;border-left:4px solid #999}
 .chip.m{border-left-color:var(--m)}.chip.f{border-left-color:var(--f)}
-.x{padding:0 6px;border:none;color:#b00020;background:none}
+.x{padding:0 6px;border:none;color:var(--danger);background:none}
 .help{padding-left:18px;color:var(--muted)}
 hr{border:none;border-top:1px solid var(--line);margin:16px 0}
 #dlg{position:fixed;inset:0;background:rgba(0,0,0,.35);display:flex;align-items:center;justify-content:center;z-index:10;padding:16px}#dlg[hidden]{display:none}
-#dlg .box{background:#fff;border-radius:10px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)}
+#dlg .box{background:var(--panel);border-radius:10px;padding:18px;width:min(560px,100%);max-height:90vh;overflow:auto;box-shadow:0 10px 40px rgba(0,0,0,.25)}
 #dlg p{white-space:pre-line;margin:0 0 12px}#dlg textarea{width:100%;height:240px;font:12px monospace}#dlg img{max-width:100%;border:1px solid var(--line)}#dlg .btns{justify-content:flex-end;margin-top:12px}
 @media (max-width:760px){main{flex-direction:column}aside{width:auto;height:45%;border-left:0;border-top:1px solid var(--line)}}
 </style>
@@ -189,21 +192,27 @@ function place(n,x,d){
   n.d=d;n.y=d*(CH+VG);n.x=x+(n.w-n.uw)/2;n.hx=n.x+n.order.indexOf(n.id)*(CW+GAP);
   let cx=x+(n.w-n.kw)/2;for(const k of n.kids){place(k,cx,d+1);cx+=k.w+HG}
 }
+const THEMES={
+  light:{card:'#fff',dead:'#f1ede8',ink:'#2b2520',sub:'#7a7066',m:'#2f5d8a',f:'#a33a5b',u:'#888',acc:'#8a3b12',onAcc:'#fff',bg:'#f6f3ee',lc:['#b9a48f','#4f7cac','#c0587e','#4e9a68','#9a74c0','#c98a2e']},
+  dark:{card:'#26221f',dead:'#1f1c1a',ink:'#f3ede6',sub:'#b5aa9e',m:'#7fa8d6',f:'#e38aa8',u:'#999',acc:'#e0895a',onAcc:'#1a1512',bg:'#141210',lc:['#8a7a69','#7fa8d6','#e38aa8','#7cc494','#b99be0','#e0b062']}};
+function isDark(){const t=document.documentElement.dataset.theme;return t?t==='dark':matchMedia('(prefers-color-scheme: dark)').matches}
+let T=THEMES.light;
 function card(id,x,y,role,sel,dot){
   const mk=!exporting&&kinMode?(id===kin[0]?1:id===kin[1]?2:0):0;
-  const p=P(id),c=p.gender==='f'?'#a33a5b':p.gender==='m'?'#2f5d8a':'#888',dead=!!p.death,on=id===sel;
+  const p=P(id),c=p.gender==='f'?T.f:p.gender==='m'?T.m:T.u,dead=!!p.death,on=id===sel;
   const yrs=(p.birth||p.death)?`${p.birth||'?'} – ${p.death||''}`:'';
   const name=nm(p),short=name.length>19?name.slice(0,18)+'…':name;
   return `<g data-id="${id}" transform="translate(${x},${y})" style="cursor:pointer"><title>${esc(name)}</title>`+
-    `<rect width="${CW}" height="${CH}" rx="8" fill="${dead?'#f1ede8':'#fff'}" stroke="${on||mk?'#8a3b12':c}" stroke-width="${on||mk?3:1.5}"/>`+(mk?`<circle cx="0" cy="0" r="12" fill="#8a3b12"/><text x="0" y="4.5" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">${mk}</text>`:'')+
+    `<rect width="${CW}" height="${CH}" rx="8" fill="${dead?T.dead:T.card}" stroke="${on||mk?T.acc:c}" stroke-width="${on||mk?3:1.5}"/>`+(mk?`<circle cx="0" cy="0" r="12" fill="${T.acc}"/><text x="0" y="4.5" text-anchor="middle" font-size="13" font-weight="700" fill="${T.onAcc}">${mk}</text>`:'')+
     `<rect x="0" y="0" width="6" height="${CH}" rx="3" fill="${c}"/>`+
-    `<text x="14" y="22" font-size="13" font-weight="600" fill="#2b2520">${esc(short)}</text>`+
-    `<text x="14" y="40" font-size="11" fill="#7a7066">${esc(yrs)}</text>`+
-    `<text x="14" y="55" font-size="10" fill="#7a7066">Đời ${gen(id)}${role?' · '+role:''}</text>`+(dot?`<circle cx="${CW-12}" cy="12" r="5" fill="${dot}"/>`:'')+`</g>`;
+    `<text x="14" y="22" font-size="13" font-weight="600" fill="${T.ink}">${esc(short)}</text>`+
+    `<text x="14" y="40" font-size="11" fill="${T.sub}">${esc(yrs)}</text>`+
+    `<text x="14" y="55" font-size="10" fill="${T.sub}">Đời ${gen(id)}${role?' · '+role:''}</text>`+(dot?`<circle cx="${CW-12}" cy="12" r="5" fill="${dot}"/>`:'')+`</g>`;
 }
 function draw(root,sel,withToggles){
+  T=THEMES[exporting||!isDark()?'light':'dark'];
   let lines='',cards='',tog='',maxD=0;const ps={};
-  const LC=['#b9a48f','#4f7cac','#c0587e','#4e9a68','#9a74c0','#c98a2e'];
+  const LC=T.lc;
   (function walk(n){
     maxD=Math.max(maxD,n.d);ps[n.id]={x:n.hx,y:n.y};
     const step=CW+GAP,xOf=pid=>n.x+n.order.indexOf(pid)*step,hi=n.order.indexOf(n.id);
@@ -213,8 +222,8 @@ function draw(root,sel,withToggles){
       if(!ps[pid])ps[pid]={x,y:n.y};
       cards+=card(pid,x,n.y,spouseWord(P(pid),isDiv(n.id,pid)),sel,n.multi?colOf(pid):null)});
     n.sp.forEach(s=>{const i=n.order.indexOf(s.id),dash=isDiv(n.id,s.id)?' stroke-dasharray="5 4"':'';
-      if(Math.abs(i-hi)===1){const xa=n.x+Math.min(i,hi)*step+CW;lines+=`<line x1="${xa}" y1="${n.y+CH/2}" x2="${xa+GAP}" y2="${n.y+CH/2}" stroke="#b9a48f" stroke-width="2"${dash}/>`}
-      else lines+=`<path d="M${n.hx+CW/2},${n.y}V${n.y-12}H${xOf(s.id)+CW/2}V${n.y}" stroke="#b9a48f" stroke-width="1.5" fill="none"${dash}/>`});
+      if(Math.abs(i-hi)===1){const xa=n.x+Math.min(i,hi)*step+CW;lines+=`<line x1="${xa}" y1="${n.y+CH/2}" x2="${xa+GAP}" y2="${n.y+CH/2}" stroke="${LC[0]}" stroke-width="2"${dash}/>`}
+      else lines+=`<path d="M${n.hx+CW/2},${n.y}V${n.y-12}H${xOf(s.id)+CW/2}V${n.y}" stroke="${LC[0]}" stroke-width="1.5" fill="none"${dash}/>`});
     const my=n.y+CH+VG/2;
     const groups=n.gk.map(g=>({g,ks:n.kids.filter(k=>k.grp===g)})).filter(o=>o.ks.length);
     let tx=n.sp.length?n.hx+CW+GAP/2:n.hx+CW/2;
@@ -229,7 +238,7 @@ function draw(root,sel,withToggles){
     });
     if(n.multi)tx=n.hx+CW/2;
     if(withToggles&&n.hasKids){const c=collapsed.has(n.id),cnt=childrenOf(n.id).length;
-      tog+=`<g data-toggle="${n.id}" transform="translate(${tx},${n.y+CH+14})" style="cursor:pointer"><title>${c?'Mở':'Thu gọn'} nhánh (${cnt} con)</title><circle r="10" fill="${c?'#8a3b12':'#fff'}" stroke="#8a3b12"/><text text-anchor="middle" y="4.5" font-size="13" font-weight="700" fill="${c?'#fff':'#8a3b12'}">${c?cnt:'−'}</text></g>`}
+      tog+=`<g data-toggle="${n.id}" transform="translate(${tx},${n.y+CH+14})" style="cursor:pointer"><title>${c?'Mở':'Thu gọn'} nhánh (${cnt} con)</title><circle r="10" fill="${c?T.acc:T.card}" stroke="${T.acc}"/><text text-anchor="middle" y="4.5" font-size="13" font-weight="700" fill="${c?T.onAcc:T.acc}">${c?cnt:'−'}</text></g>`}
     n.kids.forEach(walk);
   })(root);
   return {markup:lines+cards+tog,w:root.w,h:maxD*(CH+VG)+CH+30,pos:ps};
@@ -547,6 +556,8 @@ $('#file').addEventListener('change',async e=>{
 });
 
 db=load();save();renderAll();fit();
+matchMedia('(prefers-color-scheme: dark)').addEventListener('change',()=>renderTree());
+new MutationObserver(()=>renderTree()).observe(document.documentElement,{attributes:true,attributeFilter:['data-theme']});
 </script>
 </body>
 </html>
