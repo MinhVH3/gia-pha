@@ -351,7 +351,11 @@ $('#lq').addEventListener('input',renderList);
 $('#ltb').addEventListener('click',e=>{const r=e.target.closest('[data-id]');if(r){selId=r.dataset.id;renderPanel();renderList()}});
 $('#ltb').addEventListener('dblclick',e=>{const r=e.target.closest('[data-id]');if(r){document.querySelector('[data-tab=tree]').click();select(r.dataset.id,true)}});
 
-async function download(blob,name,fallback){if(dl){try{await dl.save({filename:name,data:blob});return}catch(err){if(err&&err.code==='declined')return}}fallback()}
+async function download(blob,name,fallback){
+  if(!window.claude){const a=document.createElement('a');a.href=URL.createObjectURL(blob);a.download=name;document.body.appendChild(a);a.click();a.remove();setTimeout(()=>URL.revokeObjectURL(a.href),2000);return}
+  if(dl){try{await dl.save({filename:name,data:blob});return}catch(err){if(err&&err.code==='declined')return}}
+  fallback();
+}
 const stamp=()=>new Date().toISOString().slice(0,10);
 document.querySelectorAll('[data-cmd]').forEach(b=>b.addEventListener('click',()=>{
   const c=b.dataset.cmd;
