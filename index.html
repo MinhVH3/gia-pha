@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Gia phả</title>
-<meta name="claude:search" content="Ứng dụng gia phả (family tree) chạy trên trình duyệt: vẽ cây dòng họ nhiều đời với vợ chồng, con cháu, số đời, năm sinh mất và ngày giỗ. Người dùng thêm, sửa, tìm người, thu gọn nhánh, xem dạng danh sách và sao lưu bằng file JSON. Dữ liệu lưu ngay trong trình duyệt của mỗi người xem.">
+<meta name="claude:search" content="Ứng dụng gia phả (family tree) chạy trên trình duyệt: vẽ cây dòng họ nhiều đời với vợ chồng, con cháu, số đời, năm sinh mất và ngày giỗ. Người dùng thêm, sửa, tìm người, đánh dấu ly hôn, thu gọn nhánh, xem dạng danh sách, bấm hai người ngay trên cây để xem cách xưng hô theo phong tục miền Bắc và sao lưu bằng file JSON. Dữ liệu lưu ngay trong trình duyệt của mỗi người xem.">
 <style>
 :root{color-scheme:light;--bg:#f6f3ee;--panel:#fff;--ink:#2b2520;--muted:#7a7066;--line:#d9d1c7;--accent:#8a3b12;--m:#2f5d8a;--f:#a33a5b}
 *{box-sizing:border-box}
@@ -25,6 +25,15 @@ main{flex:1;display:flex;min-height:0}
 #tree{width:100%;height:100%;display:block;cursor:grab;touch-action:none;user-select:none}
 #empty{position:absolute;inset:0;display:none;align-items:center;justify-content:center;color:var(--muted);text-align:center;padding:20px}
 #list{position:absolute;inset:0;overflow:auto;padding:12px;display:none;background:var(--bg)}
+#kinPop{position:absolute;left:50%;bottom:14px;transform:translateX(-50%);width:min(640px,calc(100% - 20px));max-height:60%;overflow:auto;background:#fff;border:1px solid var(--line);border-radius:12px;box-shadow:0 8px 30px rgba(0,0,0,.18);padding:12px 14px;z-index:5}
+#kinPop[hidden]{display:none}
+#kinPop .kh{display:flex;justify-content:space-between;align-items:center;gap:8px;margin-bottom:6px}
+#kinPop .kr{border-top:1px solid var(--line);padding:8px 0 6px}
+#kinPop .big{font-size:19px;font-weight:700;color:var(--accent)}
+#kinPop .greet{font-style:italic;font-size:15px}
+#kinPop .tip{color:var(--muted);font-size:12px;margin:6px 0 0}
+button.on{background:var(--accent);color:#fff;border-color:var(--accent)}
+.inl{display:inline-flex!important;align-items:center;gap:3px;margin:0 6px 0 2px!important;font-size:12px}.inl input{width:auto!important;display:inline!important;margin:0!important}
 #list table{border-collapse:collapse;width:100%;background:#fff;font-size:13px}
 #list th,#list td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:left;vertical-align:top}
 #list th{position:sticky;top:0;background:#efe9e1}
@@ -57,6 +66,7 @@ hr{border:none;border-top:1px solid var(--line);margin:16px 0}
 <header>
   <h1>🌳 Gia phả</h1>
   <span class="tabs"><button data-tab="tree" class="active">Cây</button> <button data-tab="list">Danh sách</button></span>
+  <button id="kinBtn" data-cmd="kin" title="Bấm 2 người trên cây để xem cách xưng hô">Xưng hô</button>
   <span class="sep"></span>
   <label class="muted">Cây từ <select id="rootSel"></select></label>
   <input id="search" list="names" placeholder="Tìm tên…" style="width:160px"><datalist id="names"></datalist>
@@ -64,12 +74,13 @@ hr{border:none;border-top:1px solid var(--line);margin:16px 0}
   <button data-cmd="zoomOut" title="Thu nhỏ">−</button><button data-cmd="zoomIn" title="Phóng to">+</button><button data-cmd="fit">Vừa khung</button>
   <span class="sep"></span>
   <button data-cmd="export">Xuất JSON</button><button data-cmd="import">Nhập JSON</button><button data-cmd="png">Tải ảnh PNG</button>
-  <input type="file" id="file" accept=".json,application/json" hidden>
+  <input type="file" id="file" hidden>
 </header>
 <main>
   <div id="view">
     <svg id="tree"><g id="vp" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif"></g></svg>
     <div id="empty"><div><p>Chưa có ai trong gia phả.</p><button class="primary" data-act="addPerson">+ Thêm người đầu tiên</button></div></div>
+    <div id="kinPop" hidden></div>
     <div id="list">
       <input id="lq" placeholder="Lọc theo tên…" style="margin-bottom:8px;width:260px">
       <table><thead><tr><th>Đời</th><th>Họ tên</th><th>Giới</th><th>Sinh</th><th>Mất</th><th>Giỗ (ÂL)</th><th>Cha</th><th>Mẹ</th><th>Vợ/Chồng</th></tr></thead><tbody id="ltb"></tbody></table>
@@ -87,7 +98,7 @@ const norm=s=>String(s||'').normalize('NFD').replace(/[̀-ͯ]/g,'').replace(/đ/
 const yr=s=>parseInt((String(s||'').match(/\d{4}/)||[])[0])||9999;
 const uid=()=>'p'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
 
-let db={people:{},rootId:null}, selId=null, collapsed=new Set(), view={x:40,y:40,k:1}, pos={}, lastTree=null, genCache=new Map(), tab='tree';
+let kinMode=false, exporting=false, kin=['',''], db={people:{},rootId:null}, selId=null, collapsed=new Set(), view={x:40,y:40,k:1}, pos={}, lastTree=null, genCache=new Map(), tab='tree';
 
 function load(){try{const d=JSON.parse(localStorage.getItem(KEY));if(d&&d.people)return d}catch(e){}return sample()}
 function save(){try{localStorage.setItem(KEY,JSON.stringify(db))}catch(e){}}
@@ -102,7 +113,10 @@ const byName=(a,b)=>nm(a).localeCompare(nm(b),'vi');
 
 function newPerson(o){const p={id:uid(),name:'',gender:'m',birth:'',death:'',gio:'',place:'',note:'',fatherId:null,motherId:null,spouseIds:[],...o};db.people[p.id]=p;return p}
 function marry(a,b){if(!a||!b||a===b)return;const A=P(a),B=P(b);if(!A.spouseIds.includes(b))A.spouseIds.push(b);if(!B.spouseIds.includes(a))B.spouseIds.push(a)}
-function unmarry(a,b){P(a).spouseIds=P(a).spouseIds.filter(x=>x!==b);P(b).spouseIds=P(b).spouseIds.filter(x=>x!==a)}
+function unmarry(a,b){setDiv(a,b,false);P(a).spouseIds=P(a).spouseIds.filter(x=>x!==b);P(b).spouseIds=P(b).spouseIds.filter(x=>x!==a)}
+const isDiv=(a,b)=>!!(P(a)&&(P(a).divorcedIds||[]).includes(b));
+function setDiv(a,b,on){for(const [x,y] of [[a,b],[b,a]]){const p=P(x);if(!p)continue;p.divorcedIds=(p.divorcedIds||[]).filter(i=>i!==y);if(on)p.divorcedIds.push(y)}}
+const spouseWord=(p,old)=>(p.gender==='f'?'vợ':p.gender==='m'?'chồng':'vợ/chồng')+(old?' cũ':'');
 const spousesOf=id=>(P(id).spouseIds||[]).map(P).filter(Boolean);
 const childrenOf=id=>all().filter(c=>c.fatherId===id||c.motherId===id).sort((a,b)=>yr(a.birth)-yr(b.birth)||byName(a,b));
 const hasParents=p=>!!(P(p.fatherId)||P(p.motherId));
@@ -158,48 +172,179 @@ function ensureRoot(){if(P(db.rootId))return db.rootId;const r=roots()[0]||all()
 /* ---------- layout ---------- */
 function build(id,visited){
   if(visited.has(id))return null;visited.add(id);
-  const sp=spousesOf(id),kidsAll=childrenOf(id);
-  const n={id,sp,kids:[],hasKids:kidsAll.length>0,uw:(1+sp.length)*CW+sp.length*GAP};
-  if(!collapsed.has(id))for(const c of kidsAll){const k=build(c.id,visited);if(k)n.kids.push(k)}
+  const sp=spousesOf(id).sort((a,b)=>(isDiv(id,a.id)?0:1)-(isDiv(id,b.id)?0:1)),kidsAll=childrenOf(id),multi=sp.length>=2;
+  // nhiều đời vợ/chồng: người cũ bên trái, người hiện tại bên phải, con nối từ đúng cặp
+  const order=multi?[sp[0].id,id,...sp.slice(1).map(s=>s.id)]:[id,...sp.map(s=>s.id)];
+  const gk=multi?[sp[0].id,'',...sp.slice(1).map(s=>s.id)]:[''];
+  const grpOf=c=>{if(!multi)return '';const o=c.fatherId===id?c.motherId:c.fatherId;return gk.includes(o)?o:''};
+  const n={id,sp,order,multi,gk,kids:[],hasKids:kidsAll.length>0,uw:order.length*CW+(order.length-1)*GAP};
+  if(!collapsed.has(id)){
+    const sorted=multi?[...kidsAll].sort((a,b)=>gk.indexOf(grpOf(a))-gk.indexOf(grpOf(b))):kidsAll;
+    for(const c of sorted){const k=build(c.id,visited);if(k){k.grp=grpOf(c);n.kids.push(k)}}
+  }
   n.kw=n.kids.reduce((s,k)=>s+k.w,0)+Math.max(0,n.kids.length-1)*HG;
   n.w=Math.max(n.uw,n.kw);return n;
 }
 function place(n,x,d){
-  n.d=d;n.y=d*(CH+VG);n.x=x+(n.w-n.uw)/2;
+  n.d=d;n.y=d*(CH+VG);n.x=x+(n.w-n.uw)/2;n.hx=n.x+n.order.indexOf(n.id)*(CW+GAP);
   let cx=x+(n.w-n.kw)/2;for(const k of n.kids){place(k,cx,d+1);cx+=k.w+HG}
 }
-function card(id,x,y,isHead,sel){
+function card(id,x,y,role,sel,dot){
+  const mk=!exporting&&kinMode?(id===kin[0]?1:id===kin[1]?2:0):0;
   const p=P(id),c=p.gender==='f'?'#a33a5b':p.gender==='m'?'#2f5d8a':'#888',dead=!!p.death,on=id===sel;
   const yrs=(p.birth||p.death)?`${p.birth||'?'} – ${p.death||''}`:'';
   const name=nm(p),short=name.length>19?name.slice(0,18)+'…':name;
-  const role=isHead?'':(p.gender==='f'?' · vợ':p.gender==='m'?' · chồng':' · vợ/chồng');
   return `<g data-id="${id}" transform="translate(${x},${y})" style="cursor:pointer"><title>${esc(name)}</title>`+
-    `<rect width="${CW}" height="${CH}" rx="8" fill="${dead?'#f1ede8':'#fff'}" stroke="${on?'#8a3b12':c}" stroke-width="${on?3:1.5}"/>`+
+    `<rect width="${CW}" height="${CH}" rx="8" fill="${dead?'#f1ede8':'#fff'}" stroke="${on||mk?'#8a3b12':c}" stroke-width="${on||mk?3:1.5}"/>`+(mk?`<circle cx="0" cy="0" r="12" fill="#8a3b12"/><text x="0" y="4.5" text-anchor="middle" font-size="13" font-weight="700" fill="#fff">${mk}</text>`:'')+
     `<rect x="0" y="0" width="6" height="${CH}" rx="3" fill="${c}"/>`+
     `<text x="14" y="22" font-size="13" font-weight="600" fill="#2b2520">${esc(short)}</text>`+
     `<text x="14" y="40" font-size="11" fill="#7a7066">${esc(yrs)}</text>`+
-    `<text x="14" y="55" font-size="10" fill="#7a7066">Đời ${gen(id)}${role}</text></g>`;
+    `<text x="14" y="55" font-size="10" fill="#7a7066">Đời ${gen(id)}${role?' · '+role:''}</text>`+(dot?`<circle cx="${CW-12}" cy="12" r="5" fill="${dot}"/>`:'')+`</g>`;
 }
 function draw(root,sel,withToggles){
   let lines='',cards='',tog='',maxD=0;const ps={};
+  const LC=['#b9a48f','#4f7cac','#c0587e','#4e9a68','#9a74c0','#c98a2e'];
   (function walk(n){
-    maxD=Math.max(maxD,n.d);ps[n.id]={x:n.x,y:n.y};
-    cards+=card(n.id,n.x,n.y,true,sel);
-    n.sp.forEach((s,i)=>{const sx=n.x+(i+1)*(CW+GAP);if(!ps[s.id])ps[s.id]={x:sx,y:n.y};cards+=card(s.id,sx,n.y,false,sel)});
-    if(n.sp.length)lines+=`<line x1="${n.x+CW}" y1="${n.y+CH/2}" x2="${n.x+n.uw-CW}" y2="${n.y+CH/2}" stroke="#b9a48f" stroke-width="2"/>`;
-    const x0=n.sp.length?n.x+CW+GAP/2:n.x+CW/2,y0=n.sp.length?n.y+CH/2:n.y+CH,my=n.y+CH+VG/2;
-    if(n.kids.length){
-      lines+=`<path d="M${x0},${y0}V${my}" stroke="#b9a48f" stroke-width="1.5" fill="none"/>`;
-      const xs=n.kids.map(k=>k.x+CW/2);
-      lines+=`<path d="M${Math.min(x0,...xs)},${my}H${Math.max(x0,...xs)}" stroke="#b9a48f" stroke-width="1.5" fill="none"/>`;
-      xs.forEach((cx,i)=>lines+=`<path d="M${cx},${my}V${n.kids[i].y}" stroke="#b9a48f" stroke-width="1.5" fill="none"/>`);
-    }
+    maxD=Math.max(maxD,n.d);ps[n.id]={x:n.hx,y:n.y};
+    const step=CW+GAP,xOf=pid=>n.x+n.order.indexOf(pid)*step,hi=n.order.indexOf(n.id);
+    const colOf=g=>n.multi&&g?LC[(n.sp.findIndex(s=>s.id===g)+1)%LC.length]:LC[0];
+    n.order.forEach(pid=>{const x=xOf(pid);
+      if(pid===n.id){cards+=card(pid,x,n.y,'',sel);return}
+      if(!ps[pid])ps[pid]={x,y:n.y};
+      cards+=card(pid,x,n.y,spouseWord(P(pid),isDiv(n.id,pid)),sel,n.multi?colOf(pid):null)});
+    n.sp.forEach(s=>{const i=n.order.indexOf(s.id),dash=isDiv(n.id,s.id)?' stroke-dasharray="5 4"':'';
+      if(Math.abs(i-hi)===1){const xa=n.x+Math.min(i,hi)*step+CW;lines+=`<line x1="${xa}" y1="${n.y+CH/2}" x2="${xa+GAP}" y2="${n.y+CH/2}" stroke="#b9a48f" stroke-width="2"${dash}/>`}
+      else lines+=`<path d="M${n.hx+CW/2},${n.y}V${n.y-12}H${xOf(s.id)+CW/2}V${n.y}" stroke="#b9a48f" stroke-width="1.5" fill="none"${dash}/>`});
+    const my=n.y+CH+VG/2;
+    const groups=n.gk.map(g=>({g,ks:n.kids.filter(k=>k.grp===g)})).filter(o=>o.ks.length);
+    let tx=n.sp.length?n.hx+CW+GAP/2:n.hx+CW/2;
+    groups.forEach((o,gi)=>{
+      let x0,y0;
+      if(!n.multi){x0=tx;y0=n.sp.length?n.y+CH/2:n.y+CH}
+      else if(!o.g){x0=n.hx+CW/2;y0=n.y+CH}
+      else{const i=n.order.indexOf(o.g);if(Math.abs(i-hi)===1){x0=i<hi?n.hx-GAP/2:n.hx+CW+GAP/2;y0=n.y+CH/2}else{x0=xOf(o.g)+CW/2;y0=n.y+CH}}
+      const col=colOf(o.g),by=my+(n.multi?(gi-(groups.length-1)/2)*10:0),xs=o.ks.map(k=>k.hx+CW/2),st=`stroke="${col}" stroke-width="1.5" fill="none"`;
+      lines+=`<path d="M${x0},${y0}V${by}" ${st}/><path d="M${Math.min(x0,...xs)},${by}H${Math.max(x0,...xs)}" ${st}/>`;
+      o.ks.forEach((k,i)=>lines+=`<path d="M${xs[i]},${by}V${k.y}" ${st}/>`);
+    });
+    if(n.multi)tx=n.hx+CW/2;
     if(withToggles&&n.hasKids){const c=collapsed.has(n.id),cnt=childrenOf(n.id).length;
-      tog+=`<g data-toggle="${n.id}" transform="translate(${x0},${n.y+CH+14})" style="cursor:pointer"><title>${c?'Mở':'Thu gọn'} nhánh (${cnt} con)</title><circle r="10" fill="${c?'#8a3b12':'#fff'}" stroke="#8a3b12"/><text text-anchor="middle" y="4.5" font-size="13" font-weight="700" fill="${c?'#fff':'#8a3b12'}">${c?cnt:'−'}</text></g>`}
+      tog+=`<g data-toggle="${n.id}" transform="translate(${tx},${n.y+CH+14})" style="cursor:pointer"><title>${c?'Mở':'Thu gọn'} nhánh (${cnt} con)</title><circle r="10" fill="${c?'#8a3b12':'#fff'}" stroke="#8a3b12"/><text text-anchor="middle" y="4.5" font-size="13" font-weight="700" fill="${c?'#fff':'#8a3b12'}">${c?cnt:'−'}</text></g>`}
     n.kids.forEach(walk);
   })(root);
   return {markup:lines+cards+tog,w:root.w,h:maxD*(CH+VG)+CH+30,pos:ps};
 }
+
+/* ---------- xưng hô theo phong tục miền Bắc ---------- */
+const male=p=>p.gender!=='f';
+const cap=s=>s?s[0].toUpperCase()+s.slice(1):s;
+const uncle=(sen,pat,m)=>sen?'bác':pat?(m?'chú':'cô'):(m?'cậu':'dì');
+// x lớn hơn y: theo năm sinh, không rõ thì theo thứ tự nhập
+function older(x,y){const a=yr(P(x).birth),b=yr(P(y).birth);if(a!==b)return a<b;const k=Object.keys(db.people);return k.indexOf(x)<k.indexOf(y)}
+function ups(id){const m=new Map([[id,[id]]]),q=[id];while(q.length){const x=q.shift(),p=P(x);for(const pid of [p.fatherId,p.motherId])if(pid&&P(pid)&&!m.has(pid)){m.set(pid,[...m.get(x),pid]);q.push(pid)}}return m}
+function blood(a,b){
+  const ua=ups(a),ub=ups(b);let best=null;
+  for(const [c,pa] of ua){const pb=ub.get(c);if(pb&&(!best||pa.length+pb.length<best.pa.length+best.pb.length))best={c,pa,pb}}
+  if(!best)return null;
+  const {c,pa,pb}=best,na=pa.length-1,nb=pb.length-1,d=na-nb,A=P(a),B=P(b),bm=male(B),anc={c,na,nb};
+  if(na===0){
+    const call=['','con','cháu','chắt','chút','chít'][nb]||'cháu';
+    const label=nb===1?(bm?'con trai':'con gái'):nb===2?`cháu ${male(P(pb[1]))?'nội':'ngoại'}`:nb<=5?call:`cháu đời thứ ${nb}`;
+    return {call,label,bSenior:false,kind:nb===1?'child':'desc',anc};
+  }
+  const pat=male(P(pa[1])),side=pat?'nội':'ngoại';
+  if(nb===0){
+    if(na===1)return {call:bm?'bố':'mẹ',label:bm?'bố':'mẹ',bSenior:true,kind:'parent',anc};
+    if(na===2)return {call:bm?'ông':'bà',label:`${bm?'ông':'bà'} ${side}`,bSenior:true,kind:'anc',anc};
+    return {call:'cụ',label:na===3?`cụ ${bm?'ông':'bà'} (bên ${side})`:na===4?`kỵ (bên ${side})`:`tổ tiên đời thứ ${na} (bên ${side})`,bSenior:true,kind:'anc',anc};
+  }
+  // vai vế: so thứ bậc của 2 nhánh tại tổ tiên chung (con bác là anh/chị dù ít tuổi hơn)
+  const cA=pa[na-1],cB=pb[nb-1],bSen=older(cB,cA);
+  if(d===0){
+    const call=bSen?(bm?'anh':'chị'):'em';
+    if(na===1){
+      const full=A.fatherId&&A.fatherId===B.fatherId&&A.motherId&&A.motherId===B.motherId;
+      const half=full?'':(A.fatherId&&A.fatherId===B.fatherId?' (cùng cha khác mẹ)':' (cùng mẹ khác cha)');
+      return {call,label:(bSen?(bm?'anh trai':'chị gái'):(bm?'em trai':'em gái'))+half,bSenior:bSen,kind:'sibling',anc};
+    }
+    const via=na===2?`, con nhà ${uncle(bSen,pat,male(P(pb[1])))}`:'';
+    return {call,label:`${call} họ (bên ${side}${via})`,bSenior:bSen,kind:'cousin',anc};
+  }
+  if(d>0){
+    if(d===1){const call=uncle(bSen,pat,bm);
+      return {call,label:na===2?`${call} (${bSen?(bm?'anh trai':'chị gái'):(bm?'em trai':'em gái')} của ${pat?'bố':'mẹ'})`:`${call} họ (bên ${side})`,bSenior:true,kind:'uncle',anc}}
+    if(d===2)return {call:bm?'ông':'bà',label:`${bm?'ông':'bà'} ${uncle(bSen,male(P(pa[2])),bm)} (bên ${side})`,bSenior:true,kind:'other',anc};
+    return {call:'cụ',label:`cụ (bên ${side})`,bSenior:true,kind:'other',anc};
+  }
+  const k=-d,call=k<=2?'cháu':'chắt';let label=k<=2?'cháu họ':'chắt họ';
+  if(na===1){const pm=male(P(cB)),who=bSen?(pm?'anh trai':'chị gái'):(pm?'em trai':'em gái');label=k===1?`cháu (con của ${who})`:k===2?`cháu (cháu của ${who})`:`chắt (của ${who})`}
+  return {call,label,bSenior:false,kind:'nephew',anc};
+}
+// B là vợ/chồng của S; S là họ hàng của A (A gọi S theo r)
+function inlaw(r,A,B,S){
+  const bm=male(B),dv=isDiv(S.id,B.id);
+  if(r.kind==='parent'){
+    if(male(S)){
+      if(dv)return {call:older(B.id,S.id)?'bác':'cô',label:'vợ cũ của bố (đã ly hôn)',bSenior:true};
+      const mom=A.motherId,l=S.spouseIds,after=!mom||!l.includes(mom)||isDiv(S.id,mom)||l.indexOf(B.id)>l.indexOf(mom);
+      return after?{call:'dì',label:'vợ sau của bố (mẹ kế)',bSenior:true}:{call:older(B.id,S.id)?'bác':'cô',label:'vợ trước của bố',bSenior:true};
+    }
+    if(dv)return {call:older(B.id,S.id)?'bác':'chú',label:'chồng cũ của mẹ (đã ly hôn)',bSenior:true};
+    return {call:'chú',label:'chồng sau của mẹ (bố dượng)',bSenior:true};
+  }
+  const k=r.call,M={'ông':bm?'ông':'bà','bà':bm?'ông':'bà','bác':'bác','chú':'thím','cô':'chú','cậu':'mợ','dì':'chú','anh':'chị','chị':'anh'};
+  const call=M[k]||k;
+  const title=['anh','chị','em','con','cháu','chắt','chút','chít'].includes(k)?`${call} ${bm?'rể':'dâu'}`:k==='bác'?`bác ${bm?'trai':'gái'}`:call;
+  return {call,label:`${title}${dv?' cũ':''} (${bm?'chồng':'vợ'}${dv?' cũ':''} của ${k} ${nm(S)})`,bSenior:r.bSenior};
+}
+// A là vợ/chồng của S; S gọi B theo r — A gọi theo chồng/vợ
+function theo(r,A,B,S){
+  const am=male(A),bm=male(B),side=(am?'vợ':'chồng')+(isDiv(A.id,S.id)?' cũ':'');
+  if(r.kind==='parent')return {call:bm?'bố':'mẹ',label:`${bm?'bố':'mẹ'} ${side}`,bSenior:true};
+  if(r.kind==='child')return isDiv(A.id,S.id)?{call:'cháu',label:`con của ${side} với người khác`,bSenior:false}:{call:'con',label:`con riêng của ${side}`,bSenior:false};
+  if(r.kind==='sibling'){
+    if(r.bSenior)return {call:r.call,label:`${r.call} ${side}`,bSenior:true};
+    if(!am)return {call:bm?'chú':'cô',label:`em ${side} (chị dâu gọi thay con)`,bSenior:false,targetSelf:'em'};
+    return {call:'em',label:`em ${side}`,bSenior:false};
+  }
+  return {call:r.call,label:`${r.label} của ${side} (gọi theo ${side})`,bSenior:r.bSenior};
+}
+const spOrdered=p=>(p.spouseIds||[]).filter(P).sort((x,y)=>(isDiv(p.id,x)?1:0)-(isDiv(p.id,y)?1:0));
+function rel(a,b){
+  const A=P(a),B=P(b),bm=male(B);
+  const r0=blood(a,b);if(r0)return r0;
+  if((A.spouseIds||[]).includes(b)){const dv=isDiv(a,b);
+    return dv?{call:older(b,a)?(bm?'anh':'chị'):'em',label:(bm?'chồng':'vợ')+' cũ (đã ly hôn)',bSenior:older(b,a)}:{call:bm?'anh':'em',label:bm?'chồng':'vợ',bSenior:bm}}
+  for(const s of spOrdered(A)){const S=P(s);if(S.spouseIds.includes(b)){const sen=older(b,a),l=S.spouseIds;
+    const w=isDiv(s,b)?'cũ':isDiv(s,a)?'mới':(l.indexOf(b)<l.indexOf(a)?'trước':'sau');
+    return {call:sen?(bm?'anh':'chị'):'em',label:`${bm?'chồng':'vợ'} ${w} của ${nm(S)}`,bSenior:sen}}}
+  const into=(x,y)=>{for(const t of spOrdered(P(y))){const r=blood(x,t);if(r)return inlaw(r,P(x),P(y),P(t))}return null};
+  const r1=into(a,b);if(r1)return r1;
+  for(const s of spOrdered(A)){const r=blood(s,b)||into(s,b);if(r)return theo(r,A,B,P(s))}
+  return null;
+}
+function xung(a,b){const r=rel(b,a);return r?(r.targetSelf||r.call):'tôi'}
+function setKinMode(on){kinMode=on;if(!on)kin=['',''];$('#kinBtn').classList.toggle('on',on);renderTree();renderKin()}
+function kinPick(id){
+  if(!kin[0]||kin[0]===id&&!kin[1])kin[0]=id;
+  else if(id===kin[0]||id===kin[1])return;
+  else kin[1]=id;
+  renderTree();renderKin();
+}
+function renderKin(){
+  const el=$('#kinPop');el.hidden=!kinMode;if(!kinMode)return;
+  for(const i of [0,1])if(!P(kin[i]))kin[i]='';
+  const [a,b]=kin,head=t=>`<div class="kh"><b>${t}</b><span class="btns">${a&&b?'<button data-k="swap" title="Đổi chỗ người 1 và 2">⇄ Đổi chỗ</button><button data-k="reset">Chọn lại</button>':''}<button data-k="close" title="Thoát (Esc)">✕</button></span></div>`;
+  if(!a){el.innerHTML=head('Xưng hô')+'<div>Bấm vào <b>người thứ nhất</b> trên cây.</div>';return}
+  if(!b){el.innerHTML=head('Xưng hô')+`<div>Người 1: <b>${esc(nm(P(a)))}</b> — bấm vào <b>người thứ hai</b>.</div>`;return}
+  const r=rel(a,b),r2=rel(b,a);
+  if(!r||!r2){el.innerHTML=head(`${esc(nm(P(a)))} ⇄ ${esc(nm(P(b)))}`)+'<div>Chưa tìm thấy quan hệ họ hàng giữa 2 người này. Kiểm tra lại liên kết cha/mẹ hoặc vợ/chồng.</div><p class="tip">Bấm người khác để đổi người 2.</p>';return}
+  const row=(x,y,r)=>{const self=xung(x,y);return `<div class="kr"><div>${esc(nm(P(x)))} gọi ${esc(nm(P(y)))} là <span class="big">${esc(r.call)}</span>, xưng <span class="big">${esc(self)}</span> <span class="greet">— “${esc(cap(self))} chào ${esc(r.call)}${r.bSenior?' ạ':''}.”</span></div><div class="tip" style="margin:2px 0 0">${esc(nm(P(y)))} là ${esc(r.label)} của ${esc(nm(P(x)))}</div></div>`};
+  const an=r.anc?` · Tổ tiên chung: ${esc(nm(P(r.anc.c)))}`:'';
+  el.innerHTML=head(`${esc(nm(P(a)))} ⇄ ${esc(nm(P(b)))}`)+row(a,b,r)+row(b,a,r2)+`<p class="tip">Bấm người khác trên cây để đổi người 2${an}. Vai vế tính theo thứ bậc nhánh và năm sinh đã nhập.</p>`;
+}
+$('#kinPop').addEventListener('click',e=>{const k=e.target.closest('[data-k]')?.dataset.k;if(!k)return;
+  if(k==='close')setKinMode(false);else if(k==='reset'){kin=['',''];renderTree();renderKin()}else if(k==='swap'){kin=[kin[1],kin[0]];renderTree();renderKin()}});
 
 /* ---------- render ---------- */
 function renderTree(){
@@ -248,14 +393,16 @@ function renderPanel(){
     <h3>Quan hệ</h3>
     <div class="row"><label>Cha<select data-f="fatherId">${opt(others.filter(o=>o.gender!=='f'),p.fatherId,'— không rõ —')}</select></label>
     <label>Mẹ<select data-f="motherId">${opt(others.filter(o=>o.gender!=='m'),p.motherId,'— không rõ —')}</select></label></div>
-    <div class="rel"><span>Vợ/Chồng:</span> ${sps.map(s=>chip(s)+`<button class="x" data-act="unmarry" data-id="${s.id}" title="Bỏ liên kết vợ/chồng">×</button>`).join(' ')||'<i class="muted">chưa có</i>'}</div>
+    <div class="rel"><span>Vợ/Chồng:</span> ${sps.map(s=>chip(s)+`<label class="inl" title="Đánh dấu đã ly hôn"><input type="checkbox" data-div="${s.id}"${isDiv(p.id,s.id)?' checked':''}>đã ly hôn</label><button class="x" data-act="unmarry" data-id="${s.id}" title="Bỏ liên kết vợ/chồng">×</button>`).join(' ')||'<i class="muted">chưa có</i>'}</div>
     <div class="row"><select id="linkSp">${opt(others.filter(o=>!sps.includes(o)),'','— nối với người có sẵn —')}</select><button data-act="marry" style="flex:0">Nối</button></div>
     <div class="rel"><span>Con:</span> ${kids.map(chip).join(' ')||'<i class="muted">chưa có</i>'}</div>
     <h3>Thêm nhanh</h3>
+    ${sps.length>=2?`<label>Con mới là con với<select id="childWith">${sps.map(s=>`<option value="${s.id}"${isDiv(p.id,s.id)?'':' selected'}>${esc(nm(s))}${isDiv(p.id,s.id)?' (cũ)':''}</option>`).join('')}<option value="">— không rõ —</option></select></label>`:''}
     <div class="btns"><button data-act="addChild">+ Con</button><button data-act="addSpouse">+ Vợ/Chồng</button>${P(p.fatherId)?'':'<button data-act="addFather">+ Cha</button>'}${P(p.motherId)?'':'<button data-act="addMother">+ Mẹ</button>'}</div>
+    <h3>Xưng hô</h3><div class="btns"><button data-act="kinWith">Xưng hô với người khác…</button></div>
     <hr><div class="btns"><button data-act="viewRoot">Xem cây từ người này</button><button data-act="viewTop">Xem từ tổ tiên</button><button class="danger" data-act="del">Xoá người này</button></div>`;
 }
-function renderAll(){genCache=new Map();renderTree();renderRootSel();renderPanel();if(tab==='list')renderList()}
+function renderAll(){genCache=new Map();renderTree();renderRootSel();renderPanel();if(tab==='list')renderList();renderKin()}
 
 /* ---------- view ---------- */
 const svg=$('#tree');
@@ -277,6 +424,7 @@ svg.addEventListener('click',e=>{
   const t=e.target.closest('[data-toggle]');
   if(t){const id=t.dataset.toggle;collapsed.has(id)?collapsed.delete(id):collapsed.add(id);renderTree();return}
   const c=e.target.closest('[data-id]');
+  if(kinMode){if(c)kinPick(c.dataset.id);return}
   selId=c?c.dataset.id:null;renderAll();
 });
 
@@ -308,7 +456,7 @@ document.addEventListener('click',async e=>{
   if(a==='close'){selId=null;renderAll();return}
   if(!p)return;
   if(a==='addChild'){
-    const sp=spousesOf(p.id)[0],c=newPerson({});
+    const sps=spousesOf(p.id),w=$('#childWith'),sp=w?P(w.value):sps[0],c=newPerson({});
     if(p.gender==='f'){c.motherId=p.id;if(sp)c.fatherId=sp.id}else{c.fatherId=p.id;if(sp)c.motherId=sp.id}
     collapsed.delete(p.id);save();select(c.id,true);focusName();
   }else if(a==='addSpouse'){
@@ -322,16 +470,18 @@ document.addEventListener('click',async e=>{
     const id=$('#linkSp').value;if(!id)return;marry(p.id,id);save();renderAll();
   }else if(a==='unmarry'){
     unmarry(p.id,b.dataset.id);save();renderAll();
+  }else if(a==='kinWith'){if(tab!=='tree')$('[data-tab=tree]').click();kinMode=true;kin=[p.id,''];$('#kinBtn').classList.add('on');renderTree();renderKin();
   }else if(a==='viewRoot'){db.rootId=p.id;save();renderAll();fit()}
   else if(a==='viewTop'){db.rootId=topAncestor(p.id);save();renderAll();centerOn(p.id)}
   else if(a==='del'){
     const kids=childrenOf(p.id).length;
     if(!await ask(`Xoá "${nm(p)}"?`+(kids?`\n${kids} người con sẽ mất liên kết cha/mẹ này (không bị xoá).`:'')))return;
-    all().forEach(o=>{if(o.fatherId===p.id)o.fatherId=null;if(o.motherId===p.id)o.motherId=null;o.spouseIds=(o.spouseIds||[]).filter(x=>x!==p.id)});
+    all().forEach(o=>{if(o.fatherId===p.id)o.fatherId=null;if(o.motherId===p.id)o.motherId=null;o.spouseIds=(o.spouseIds||[]).filter(x=>x!==p.id);o.divorcedIds=(o.divorcedIds||[]).filter(x=>x!==p.id)});
     delete db.people[p.id];if(db.rootId===p.id)db.rootId=null;selId=null;save();renderAll();
   }
 });
-document.addEventListener('keydown',e=>{if(e.key==='Escape'&&selId&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){selId=null;renderAll()}});
+$('#panel').addEventListener('change',e=>{const d=e.target.dataset.div;if(!d||!selId)return;setDiv(selId,d,e.target.checked);save();renderAll()});
+document.addEventListener('keydown',e=>{if(e.key==='Escape'&&kinMode){setKinMode(false);return}if(e.key==='Escape'&&selId&&!/INPUT|TEXTAREA|SELECT/.test(document.activeElement.tagName)){selId=null;renderAll()}});
 
 /* ---------- header ---------- */
 $('#rootSel').addEventListener('change',e=>{db.rootId=e.target.value;save();renderAll();fit()});
@@ -345,7 +495,7 @@ $('#search').addEventListener('keydown',e=>{if(e.key==='Enter')doSearch()});
 document.querySelectorAll('[data-tab]').forEach(b=>b.addEventListener('click',()=>{
   tab=b.dataset.tab;document.querySelectorAll('[data-tab]').forEach(x=>x.classList.toggle('active',x===b));
   $('#list').style.display=tab==='list'?'block':'none';
-  if(tab==='list')renderList();else if(selId)centerOn(selId);
+  if(tab==='list'){renderList();if(kinMode)setKinMode(false)}else if(selId)centerOn(selId);
 }));
 $('#lq').addEventListener('input',renderList);
 $('#ltb').addEventListener('click',e=>{const r=e.target.closest('[data-id]');if(r){selId=r.dataset.id;renderPanel();renderList()}});
@@ -359,29 +509,41 @@ async function download(blob,name,fallback){
 const stamp=()=>new Date().toISOString().slice(0,10);
 document.querySelectorAll('[data-cmd]').forEach(b=>b.addEventListener('click',()=>{
   const c=b.dataset.cmd;
+  if(c==='kin'){if(tab!=='tree')$('[data-tab=tree]').click();setKinMode(!kinMode);return}
   if(c==='zoomIn')zoom(1.25);else if(c==='zoomOut')zoom(.8);else if(c==='fit')fit();
-  else if(c==='import')$('#file').click();
+  else if(c==='import'){
+    const go=dialog('Chọn file JSON đã xuất, hoặc dán nội dung JSON vào ô dưới rồi bấm Nhập.',{ok:'Nhập',cancel:'Huỷ',body:'<div class="btns" style="justify-content:flex-start;margin:0 0 8px"><button id="impPick">Chọn file…</button></div><textarea id="impTxt" placeholder="Dán nội dung JSON ở đây"></textarea>'});
+    const ta=$('#impTxt');$('#impPick').onclick=()=>$('#file').click();
+    go.then(ok=>{if(ok&&ta.value.trim())importText(ta.value,'')});
+  }
   else if(c==='export'){const txt=JSON.stringify({app:'gia-pha',version:1,...db},null,2);download(new Blob([txt]),`gia-pha-${stamp()}.json`,async()=>{
     const go=dialog('Sao chép toàn bộ nội dung dưới đây, dán vào một file văn bản và lưu với đuôi .json (vd gia-pha.json). Dùng nút Nhập JSON để nạp lại.',{ok:'Đóng',body:'<textarea id="exTxt" readonly></textarea><div class="btns"><button id="exCopy">Copy</button></div>'});
     $('#exTxt').value=txt;$('#exCopy').onclick=async()=>{try{await navigator.clipboard.writeText(txt);$('#exCopy').textContent='Đã copy ✓'}catch(e){$('#exTxt').select()}};await go})}
   else if(c==='png'){
     if(!lastTree)return;
-    const t=draw(lastTree.root,null,false),pad=24,w=t.w+pad*2,h=t.h+pad*2;
+    exporting=true;const t=draw(lastTree.root,null,false);exporting=false;const pad=24,w=t.w+pad*2,h=t.h+pad*2;
     const s=`<svg xmlns="http://www.w3.org/2000/svg" width="${w}" height="${h}"><rect width="100%" height="100%" fill="#f6f3ee"/><g transform="translate(${pad},${pad})" font-family="system-ui,-apple-system,'Segoe UI',Roboto,sans-serif">${t.markup}</g></svg>`;
     const img=new Image();
     img.onload=()=>{const sc=Math.min(2,14000/Math.max(w,h)),cv=document.createElement('canvas');cv.width=w*sc;cv.height=h*sc;const cx=cv.getContext('2d');cx.scale(sc,sc);cx.drawImage(img,0,0);cv.toBlob(bl=>download(bl,`gia-pha-${stamp()}.png`,()=>{const u=URL.createObjectURL(bl);dialog('Chuột phải (hoặc nhấn giữ trên điện thoại) vào ảnh → Lưu ảnh.',{ok:'Đóng',body:`<img src="${u}" alt="Cây gia phả">`}).then(()=>URL.revokeObjectURL(u))}))};
     img.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(s);
   }
 }));
+function parseFamily(txt){
+  const d=JSON.parse(String(txt).replace(/^\uFEFF/,'').trim());
+  if(!d||typeof d.people!=='object'||Array.isArray(d.people))throw new Error('đây không phải dữ liệu gia phả (thiếu mục "people").');
+  return d;
+}
+async function importText(txt,src){
+  let d;
+  try{d=parseFamily(txt)}catch(err){note('Không nhập được: '+(err instanceof SyntaxError?'nội dung không phải JSON hợp lệ — có thể bị thiếu/thừa ký tự khi copy, hoặc chọn nhầm file.':err.message));return}
+  if(!await ask(`Nhập ${Object.keys(d.people).length} người${src?` từ "${src}"`:''}? Dữ liệu hiện tại sẽ bị thay thế.`))return;
+  Object.values(d.people).forEach(p=>{p.spouseIds=p.spouseIds||[]});
+  db={people:d.people,rootId:d.rootId||null};selId=null;collapsed.clear();save();renderAll();fit();
+}
 $('#file').addEventListener('change',async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f)return;
-  try{
-    const d=JSON.parse(await f.text());
-    if(!d||typeof d.people!=='object')throw new Error('File không đúng định dạng gia phả.');
-    if(!await ask(`Nhập ${Object.keys(d.people).length} người từ "${f.name}"? Dữ liệu hiện tại sẽ bị thay thế.`))return;
-    Object.values(d.people).forEach(p=>{p.spouseIds=p.spouseIds||[]});
-    db={people:d.people,rootId:d.rootId||null};selId=null;collapsed.clear();save();renderAll();fit();
-  }catch(err){note('Không đọc được file: '+err.message)}
+  const f=e.target.files[0];if(!f)return;
+  let txt;try{txt=await f.text()}catch(err){e.target.value='';note('Không mở được file: '+err.message);return}
+  e.target.value='';$('#dlg').hidden=true;importText(txt,f.name);
 });
 
 db=load();save();renderAll();fit();
